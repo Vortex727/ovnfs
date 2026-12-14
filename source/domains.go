@@ -46,6 +46,9 @@ func (d Dir) Lstat(p string) (os.FileInfo, error) { return os.Lstat(d.path(p)) }
 // ReadFile reads a root-relative regular file.
 func (d Dir) ReadFile(p string) ([]byte, error) { return os.ReadFile(d.path(p)) }
 
+// ReadDir lists direct entries of a root-relative directory.
+func (d Dir) ReadDir(p string) ([]os.DirEntry, error) { return os.ReadDir(d.path(p)) }
+
 // path joins a root-relative slash path to the host root.
 func (d Dir) path(p string) string { return filepath.Join(string(d), filepath.FromSlash(p)) }
 
@@ -336,13 +339,21 @@ func (d *Domains) Facts(view View, p string, info os.FileInfo) rules.Facts {
 	return &facts{dom: d.For(p), view: view, p: p, info: info, statted: info != nil}
 }
 
+// FactsAsDir is like Facts, but when the path does not exist in view and
+// assumeDir is true, Dir() reports true so directory-only rules and trailing-"/"
+// gitignore patterns evaluate as expected.
+func (d *Domains) FactsAsDir(view View, p string, info os.FileInfo, assumeDir bool) rules.Facts {
+	return &facts{dom: d.For(p), view: view, p: p, info: info, statted: info != nil, assumeDir: assumeDir}
+}
+
 // facts implements rules.Facts for one path.
 type facts struct {
-	dom     *domain
-	view    View
-	p       string
-	info    os.FileInfo
-	statted bool
+	dom       *domain
+	view      View
+	p         string
+	info      os.FileInfo
+	statted   bool
+	assumeDir bool
 }
 
 // stat reads metadata once; a missing path reports no facts rather than failing.
@@ -354,8 +365,14 @@ func (f *facts) stat() os.FileInfo {
 	return f.info
 }
 
-// Dir reports a real directory (a symlink to one is not).
-func (f *facts) Dir() bool { info := f.stat(); return info != nil && info.IsDir() }
+// Dir reports a real directory (a symlink to one is not), or assumeDir when missing.
+func (f *facts) Dir() bool {
+	info := f.stat()
+	if info == nil {
+		return f.assumeDir
+	}
+	return info.IsDir()
+}
 
 // Size is a regular file's length.
 func (f *facts) Size() int64 {

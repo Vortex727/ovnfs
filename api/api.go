@@ -304,8 +304,9 @@ type ApplyArgs struct {
 	// Atomic writes nothing unless a first pass finds that every path merges
 	// without a conflict; otherwise the reply lists the conflicts with Refused
 	// set. It cannot be combined with Branch.
-	Atomic bool        `json:"atomic,omitempty"`
-	Touch  *TouchRoute `json:"touch,omitempty"`
+	Atomic         bool        `json:"atomic,omitempty"`
+	AllowProtected bool        `json:"allow_protected,omitempty"`
+	Touch          *TouchRoute `json:"touch,omitempty"`
 }
 
 // Conflict is a path apply or pull could not settle: left untouched, or with
@@ -358,8 +359,9 @@ type LandArgs struct {
 	// SkipDirty lands the commits although the checkout holds uncommitted
 	// source changes, leaving them there. Changes on the commits' own paths,
 	// which land would merge along, and a replay's are still refused.
-	SkipDirty bool        `json:"skip_dirty,omitempty"`
-	Touch     *TouchRoute `json:"touch,omitempty"`
+	SkipDirty      bool        `json:"skip_dirty,omitempty"`
+	AllowProtected bool        `json:"allow_protected,omitempty"`
+	Touch          *TouchRoute `json:"touch,omitempty"`
 }
 
 // LandReply reports the files land merged as ApplyReply does, with Branch
@@ -417,16 +419,18 @@ type ExplainArgs struct {
 	Dir      string   `json:"dir,omitempty"`
 	Checkout string   `json:"checkout,omitempty"`
 	Path     string   `json:"path"`
+	IsDir    bool     `json:"is_dir,omitempty"`
 	Rules    []string `json:"rules,omitempty"`
 }
 
 // ExplainReply names the deciding rule; At is the ancestor that decided when it is not Path.
 type ExplainReply struct {
-	Path   string `json:"path"`
-	Class  string `json:"class"`
-	Rule   Rule   `json:"rule"`
-	At     string `json:"at"`
-	Exists bool   `json:"exists"`
+	Path          string   `json:"path"`
+	Class         string   `json:"class"`
+	Rule          Rule     `json:"rule"`
+	At            string   `json:"at"`
+	Exists        bool     `json:"exists"`
+	MixedChildren []string `json:"mixed_children,omitempty"`
 }
 
 // AttachArgs makes a checkout (or a folder, captured now) appear on another machine.

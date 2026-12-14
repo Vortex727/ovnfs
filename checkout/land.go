@@ -178,7 +178,7 @@ func (r *Registry) Land(ctx context.Context, args api.LandArgs) (api.LandReply, 
 			return api.LandReply{}, codedTransfer(err)
 		}
 	}
-	files, err := r.mergeFiles(ctx, h, mergeOptions{dryRun: args.DryRun, atomic: !args.Markers, land: &plan, changes: changes})
+	files, err := r.mergeFiles(ctx, h, mergeOptions{dryRun: args.DryRun, atomic: !args.Markers, allowProtected: args.AllowProtected, land: &plan, changes: changes})
 	if err != nil {
 		return api.LandReply{}, err
 	}

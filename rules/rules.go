@@ -69,6 +69,46 @@ func (r Rule) Matches(p string, f Facts) bool {
 	return r.expr != nil && r.expr.eval(p, f)
 }
 
+// zeroFacts answers false/0 to every fact query; used by MatchPath for pure path globs.
+type zeroFacts struct{}
+
+func (zeroFacts) Dir() bool      { return false }
+func (zeroFacts) Size() int64    { return 0 }
+func (zeroFacts) Tracked() bool  { return false }
+func (zeroFacts) Ignored() bool  { return false }
+func (zeroFacts) CacheDir() bool { return false }
+func (zeroFacts) VenvDir() bool  { return false }
+
+// ValidatePathPattern checks that pattern is a valid ovnfs path glob or predicate.
+func ValidatePathPattern(pattern string) error {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" {
+		return fmt.Errorf("empty pattern")
+	}
+	_, err := parseExpr(pattern)
+	return err
+}
+
+// MatchPath reports whether a root-relative slash path matches pattern using ovnfs glob syntax.
+// A trailing "/" matches any path at or below that directory prefix.
+func MatchPath(pattern, p string) (bool, error) {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" {
+		return false, fmt.Errorf("empty pattern")
+	}
+	if strings.HasSuffix(pattern, "/") {
+		prefix := strings.Trim(strings.TrimSuffix(pattern, "/"), "/")
+		if prefix != "" && !strings.ContainsAny(prefix, "*?[") {
+			return p == prefix || strings.HasPrefix(p, prefix+"/"), nil
+		}
+	}
+	expr, err := parseExpr(pattern)
+	if err != nil {
+		return false, err
+	}
+	return expr.eval(p, zeroFacts{}), nil
+}
+
 // ParseLine parses one `<class> <predicate>` line (an optional trailing
 // `# comment` is stripped); errors are prefixed with origin.
 func ParseLine(line, origin string) (Rule, error) {

@@ -16,6 +16,7 @@ import (
 	"github.com/stencil-hq/ovnfs/git"
 	"github.com/stencil-hq/ovnfs/internal/hostfile"
 	"github.com/stencil-hq/ovnfs/overlay"
+	"github.com/stencil-hq/ovnfs/rules"
 	"github.com/stencil-hq/ovnfs/source"
 	"github.com/stencil-hq/ovnfs/store"
 )
@@ -515,6 +516,20 @@ func backtrack(trace [][]int32, n, m int) []byte {
 // head is the prefix binary detection inspects, as git does.
 func head(b []byte) []byte { return b[:min(len(b), 8000)] }
 
+// matchProtected returns the sorted paths in changes matched by any protect pattern.
+func matchProtected(changes []api.Change, patterns []string) []string {
+	var blocked []string
+	for _, c := range changes {
+		for _, pat := range patterns {
+			if ok, err := rules.MatchPath(pat, c.Path); err == nil && ok {
+				blocked = append(blocked, c.Path)
+				break
+			}
+		}
+	}
+	return blocked
+}
+
 // Apply merges a checkout's source changes back into the folder it came from, three-way
 // against the base capture: paths unchanged in the folder take the checkout's version,
 // text files changed on both sides are merged, with conflict markers where both changed
@@ -553,7 +568,7 @@ func (r *Registry) Apply(ctx context.Context, args api.ApplyArgs) (api.ApplyRepl
 			return api.ApplyReply{}, coded(err)
 		}
 		var leaves map[string]store.File
-		reply, err := r.mergeFiles(ctx, h, mergeOptions{dryRun: args.DryRun, atomic: args.Atomic, changes: changes, leaves: &leaves})
+		reply, err := r.mergeFiles(ctx, h, mergeOptions{dryRun: args.DryRun, atomic: args.Atomic, allowProtected: args.AllowProtected, changes: changes, leaves: &leaves})
 		if err != nil || args.DryRun || len(reply.Conflicts) != 0 {
 			return reply, err
 		}
@@ -641,9 +656,10 @@ func (r *Registry) lockFolderMerge(ctx context.Context, h *checkoutRecord) (func
 type mergeOptions struct {
 	dryRun bool
 	// atomic writes nothing unless a first pass finds no conflict.
-	atomic  bool
-	land    *landFiles
-	changes *changeLog
+	atomic         bool
+	allowProtected bool
+	land           *landFiles
+	changes        *changeLog
 	// leaves, when set, receives the checkout's source leaves the merge reads:
 	// its snapshot's.
 	leaves *map[string]store.File
@@ -710,6 +726,11 @@ func (r *Registry) mergeFiles(ctx context.Context, h *checkoutRecord, o mergeOpt
 			return api.ApplyReply{}, coded(err)
 		}
 		baseRead, theirRead = o.land.readBase, o.land.readTheirs
+	}
+	if !o.allowProtected && len(h.base.lock.Protect) > 0 {
+		if blocked := matchProtected(changes, h.base.lock.Protect); len(blocked) > 0 {
+			return api.ApplyReply{}, failure("forbidden", "protected path(s) modified in checkout %s: %s (pass --allow-protected to override)", h.meta.Name, pathList(blocked))
+		}
 	}
 	s := sides{ours: "in the source folder", theirs: "in the checkout",
 		labels: git.Labels{Ours: "folder", Base: "base", Theirs: "checkout " + h.meta.Name}}
